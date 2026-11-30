@@ -1215,3 +1215,21 @@ form button[type="submit"] {
     max-width: 100%;
   }
 }
+.oculto {
+  display: none !important;
+}
+
+.grid-productos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.producto-card, .card {
+  background: #141923;
+  border: 1px solid #2a3344;
+  border-radius: 10px;
+  padding: 16px;
+  margin-top: 16px;
+}
