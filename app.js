@@ -20,7 +20,7 @@ const firebaseConfig = {
 };
 
 // Cambia esta clave antes de subir a GitHub si deseas otra contraseña de admin
-const CLAVE_ADMIN = "AdminForja2026";
+const CLAVE_ADMIN = "1234";
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
