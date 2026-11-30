@@ -1,786 +1,405 @@
-// CAMBIA ESTA CONTRASEÑA POR LA QUE TÚ QUIERAS USAR PARA ENTRAR COMO ADMINISTRADOR
-const CLAVE_ADMIN = "admi1234";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import {
+  getFirestore,
+  collection,
+  doc,
+  setDoc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  onSnapshot
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-// CATÁLOGO INICIAL
-const PRODUCTOS_INICIALES = [
-  { id: 1, nombre: "Chapa Pomo Bola Dormitorio", categoria: "dormitorio", acabado: "Acero Inoxidable Satinado", precio: 45.00, precioOferta: 35.00, stock: 20, icono: "🚪" },
-  { id: 2, nombre: "Chapa Manija Tubular Dormitorio", categoria: "dormitorio", acabado: "Negro Mate", precio: 78.00, precioOferta: null, stock: 15, icono: "🔐" },
-  { id: 3, nombre: "Chapa Pomo Baño con Seguro Interior", categoria: "bano", acabado: "Cromo Brillante", precio: 38.00, precioOferta: 29.00, stock: 25, icono: "🚿" },
-  { id: 4, nombre: "Chapa Manija Baño Ranura Emergencia", categoria: "bano", acabado: "Acero Cepillado", precio: 65.00, precioOferta: null, stock: 12, icono: "🛁" },
-  { id: 5, nombre: "Manija de Interior Roseta Cuadrada", categoria: "manijas", acabado: "Negro Mate Moderno", precio: 85.00, precioOferta: 66.00, stock: 18, icono: "🛠️" },
-  { id: 6, nombre: "Manija de Interior Clásica Curva", categoria: "manijas", acabado: "Bronce Antiguo", precio: 72.00, precioOferta: null, stock: 10, icono: "✨" },
-  { id: 7, nombre: "Cerrojo Seguridad Llave-Mariposa", categoria: "cerrojos", acabado: "Acero Inoxidable", precio: 55.00, precioOferta: 44.00, stock: 22, icono: "🔒" },
-  { id: 8, nombre: "Cerrojo Doble Cilindro Alta Seguridad", categoria: "cerrojos", acabado: "Níquel Satinado", precio: 95.00, precioOferta: null, stock: 14, icono: "🛡️" }
-];
-
-const ADMIN_SESSION_DATA = {
-  nombre: "Administrador",
-  email: "admin@local.tienda",
-  rol: "admin",
-  telefono: "973 601 242",
-  direccion: "Tienda Central"
+const firebaseConfig = {
+  apiKey: "AIzaSyDDhsv1WiyKHv5iK8cdS5wWSvzGsUt1iEE",
+  authDomain: "chapas-7386f.firebaseapp.com",
+  projectId: "chapas-7386f",
+  storageBucket: "chapas-7386f.firebasestorage.app",
+  messagingSenderId: "323963002162",
+  appId: "1:323963002162:web:c96d24143fa0de970b0b2b"
 };
 
-let productos = JSON.parse(localStorage.getItem("tienda_productos_v2")) || PRODUCTOS_INICIALES;
-let usuarios = JSON.parse(localStorage.getItem("tienda_usuarios_v2")) || [];
-let pedidos = JSON.parse(localStorage.getItem("tienda_pedidos_v2")) || [];
-let usuarioActual = JSON.parse(localStorage.getItem("tienda_sesion_v2")) || null;
-if (usuarioActual && usuarioActual.rol === "admin") {
-  usuarioActual = { ...ADMIN_SESSION_DATA };
-}
-let carrito = JSON.parse(localStorage.getItem("tienda_carrito_v2")) || [];
+// Cambia esta clave antes de subir a GitHub si deseas otra contraseña de admin
+const CLAVE_ADMIN = "AdminForja2026";
 
-let categoriaActual = "todos";
-let modoAuth = "login";
-let tabAdminActual = "pendientes";
-let productoSeleccionadoId = null;
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
 
-document.addEventListener("DOMContentLoaded", () => {
-  guardarEstado();
-  actualizarUIUsuario();
-  renderizarOfertas();
-  renderizarProductos();
-  actualizarCarritoUI();
-});
+const PRODUCTOS_INICIALES = [
+  { id: "prod-1", nombre: "Chapa de Seguridad Acero 3 Golpes", precio: 85.0, stock: 15, categoria: "Chapas", oferta: true },
+  { id: "prod-2", nombre: "Candado Blindado Arco Corto 60mm", precio: 42.0, stock: 25, categoria: "Candados", oferta: false },
+  { id: "prod-3", nombre: "Bisagra Reforzada Acero Inoxidable (Par)", precio: 18.5, stock: 40, categoria: "Bisagras", oferta: true },
+  { id: "prod-4", nombre: "Cerrojo de Alta Seguridad Llave Multipunto", precio: 110.0, stock: 10, categoria: "Seguridad", oferta: false }
+];
 
-function guardarEstado() {
-  localStorage.setItem("tienda_productos_v2", JSON.stringify(productos));
-  localStorage.setItem("tienda_usuarios_v2", JSON.stringify(usuarios));
-  localStorage.setItem("tienda_pedidos_v2", JSON.stringify(pedidos));
-  localStorage.setItem("tienda_sesion_v2", JSON.stringify(usuarioActual));
-  localStorage.setItem("tienda_carrito_v2", JSON.stringify(carrito));
+let productos = [];
+let pedidos = [];
+let carrito = [];
+let clienteActual = { nombre: "", telefono: "" };
+let adminAutenticado = false;
+
+const $ = (id) => document.getElementById(id);
+
+function mostrarSeccion(idSeccion) {
+  ["panel-carrito", "panel-cuenta", "panel-admin"].forEach((id) => {
+    $(id).classList.toggle("oculto", id !== idSeccion);
+  });
 }
 
-function obtenerPrecioFinal(prod) {
-  return (prod.precioOferta && prod.precioOferta > 0 && prod.precioOferta < prod.precio)
-    ? prod.precioOferta
-    : prod.precio;
-}
+function renderCatalogo() {
+  const texto = ($("buscador").value || "").trim().toLowerCase();
+  const cat = $("filtro-categoria").value;
+  const soloOfertas = $("solo-ofertas").checked;
 
-function calcularDescuentoPorcentaje(prod) {
-  if (!prod.precioOferta || prod.precioOferta >= prod.precio) return 0;
-  return Math.round(((prod.precio - prod.precioOferta) / prod.precio) * 100);
-}
-
-function mostrarVista(vista) {
-  document.getElementById("vista-tienda").classList.add("hidden");
-  document.getElementById("vista-mis-pedidos").classList.add("hidden");
-  document.getElementById("vista-admin").classList.add("hidden");
-
-  document.querySelectorAll(".btn-nav").forEach(btn => btn.classList.remove("active"));
-
-  if (vista === "tienda") {
-    document.getElementById("vista-tienda").classList.remove("hidden");
-    document.getElementById("nav-tienda").classList.add("active");
-    renderizarOfertas();
-    renderizarProductos();
-  } else if (vista === "mis-pedidos") {
-    document.getElementById("vista-mis-pedidos").classList.remove("hidden");
-    document.getElementById("nav-mis-pedidos").classList.add("active");
-    renderizarMisPedidos();
-  } else if (vista === "admin") {
-    if (!usuarioActual || usuarioActual.rol !== "admin") {
-      alert("Acceso exclusivo para el administrador.");
-      return mostrarVista("tienda");
-    }
-    document.getElementById("vista-admin").classList.remove("hidden");
-    document.getElementById("nav-admin").classList.add("active");
-    renderizarPanelAdmin();
-  }
-}
-
-function filtrarCategoria(cat, boton) {
-  categoriaActual = cat;
-  document.querySelectorAll(".cat-btn").forEach(b => b.classList.remove("active"));
-  if (boton) boton.classList.add("active");
-  renderizarProductos();
-  if (cat === "ofertas") {
-    document.getElementById("seccion-catalogo").scrollIntoView({ behavior: "smooth" });
-  }
-}
-
-function nombreCategoria(cat) {
-  const nombres = {
-    dormitorio: "Dormitorio",
-    bano: "Baño",
-    manijas: "Manija Interior",
-    cerrojos: "Cerrojo"
-  };
-  return nombres[cat] || cat;
-}
-
-function crearTarjetaHTML(prod) {
-  const precioFinal = obtenerPrecioFinal(prod);
-  const descuento = calcularDescuentoPorcentaje(prod);
-  const esOferta = descuento > 0;
-
-  return `
-    <div class="producto-card ${esOferta ? "es-oferta" : ""}">
-      <div class="prod-visual">
-        <span class="badge-cat">${nombreCategoria(prod.categoria)}</span>
-        ${esOferta ? `<span class="badge-oferta">-${descuento}% OFERTA</span>` : ""}
-        <span>${prod.icono || "🔐"}</span>
-      </div>
-      <div class="prod-body">
-        <h3>${prod.nombre}</h3>
-        <p class="prod-acabado">Acabado: ${prod.acabado}</p>
-        <div class="prod-footer">
-          <div>
-            ${esOferta ? `<span class="precio-tachado">S/ ${prod.precio.toFixed(2)}</span>` : ""}
-            <span class="prod-precio">S/ ${precioFinal.toFixed(2)}</span>
-            <span class="prod-stock ${prod.stock <= 0 ? "agotado" : ""}">
-              ${prod.stock > 0 ? `Stock: ${prod.stock} unid.` : "Agotado"}
-            </span>
-          </div>
-          <button class="btn-primary" ${prod.stock <= 0 ? "disabled" : ""} onclick="abrirModalCantidad(${prod.id})">
-            + Agregar
-          </button>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-function renderizarOfertas() {
-  const seccion = document.getElementById("seccion-ofertas");
-  const grid = document.getElementById("ofertas-grid");
-  const enOferta = productos.filter(p => calcularDescuentoPorcentaje(p) > 0);
-
-  if (enOferta.length === 0) {
-    seccion.classList.add("hidden");
-    return;
-  }
-
-  seccion.classList.remove("hidden");
-  grid.innerHTML = enOferta.map(crearTarjetaHTML).join("");
-}
-
-function renderizarProductos() {
-  const grid = document.getElementById("productos-grid");
-  const textoBusqueda = document.getElementById("buscador").value.toLowerCase();
-
-  const filtrados = productos.filter(p => {
-    const esOferta = calcularDescuentoPorcentaje(p) > 0;
-    const coincideCat =
-      categoriaActual === "todos" ||
-      (categoriaActual === "ofertas" && esOferta) ||
-      p.categoria === categoriaActual;
-    const coincideTexto =
-      p.nombre.toLowerCase().includes(textoBusqueda) ||
-      p.acabado.toLowerCase().includes(textoBusqueda);
-    return coincideCat && coincideTexto;
+  const filtrados = productos.filter((p) => {
+    const coincideTexto = !texto || p.nombre.toLowerCase().includes(texto);
+    const coincideCat = cat === "todas" || p.categoria === cat;
+    const coincideOferta = !soloOfertas || Boolean(p.oferta);
+    return coincideTexto && coincideCat && coincideOferta;
   });
 
-  if (filtrados.length === 0) {
-    grid.innerHTML = `<p class="subtitle">No se encontraron productos con ese filtro.</p>`;
+  if (!filtrados.length) {
+    $("catalogo").innerHTML = "<p>No hay productos que coincidan con el filtro.</p>";
     return;
   }
 
-  grid.innerHTML = filtrados.map(crearTarjetaHTML).join("");
+  $("catalogo").innerHTML = filtrados
+    .map(
+      (p) => `
+      <article class="producto-card">
+        ${p.oferta ? '<span class="badge-oferta">OFERTA</span>' : ""}
+        <h3>${p.nombre}</h3>
+        <p>Categoría: ${p.categoria}</p>
+        <p class="precio">S/ ${Number(p.precio).toFixed(2)}</p>
+        <p>Stock disponible: <strong>${p.stock}</strong></p>
+        <button type="button" ${p.stock <= 0 ? "disabled" : ""} onclick="window.agregarAlCarrito('${p.id}')">
+          ${p.stock > 0 ? "Agregar al carrito" : "Sin stock"}
+        </button>
+      </article>
+    `
+    )
+    .join("");
 }
 
-/* MODAL PARA ELEGIR CUÁNTAS UNIDADES LLEVAR */
-function abrirModalCantidad(idProducto) {
-  const prod = productos.find(p => p.id === idProducto);
+window.agregarAlCarrito = function (prodId) {
+  const prod = productos.find((p) => p.id === prodId);
   if (!prod || prod.stock <= 0) return;
 
-  productoSeleccionadoId = idProducto;
-  const precioFinal = obtenerPrecioFinal(prod);
-  const yaEnCarrito = carrito.find(i => i.id === idProducto);
-  const cantidadActual = yaEnCarrito ? yaEnCarrito.cantidad : 0;
-  const maxDisponible = Math.max(1, prod.stock - cantidadActual);
-
-  document.getElementById("cant-icono").textContent = prod.icono || "🔐";
-  document.getElementById("cant-nombre").textContent = prod.nombre;
-  document.getElementById("cant-acabado").textContent = `Acabado: ${prod.acabado}`;
-  document.getElementById("cant-precio-unit").textContent = `S/ ${precioFinal.toFixed(2)} c/u`;
-  document.getElementById("cant-stock-info").textContent = `Disponible: ${maxDisponible} unid.`;
-
-  const input = document.getElementById("cant-input");
-  input.max = maxDisponible;
-  input.value = 1;
-
-  actualizarSubtotalModal();
-  document.getElementById("modal-cantidad").classList.remove("hidden");
-}
-
-function cerrarModalCantidad() {
-  productoSeleccionadoId = null;
-  document.getElementById("modal-cantidad").classList.add("hidden");
-}
-
-function ajustarCantidadModal(delta) {
-  const input = document.getElementById("cant-input");
-  const max = parseInt(input.max, 10) || 1;
-  let val = (parseInt(input.value, 10) || 1) + delta;
-  if (val < 1) val = 1;
-  if (val > max) val = max;
-  input.value = val;
-  actualizarSubtotalModal();
-}
-
-function fijarCantidadModal(cantidad) {
-  const input = document.getElementById("cant-input");
-  const max = parseInt(input.max, 10) || 1;
-  input.value = Math.min(Math.max(1, cantidad), max);
-  actualizarSubtotalModal();
-}
-
-function validarCantidadModal() {
-  const input = document.getElementById("cant-input");
-  const max = parseInt(input.max, 10) || 1;
-  let val = parseInt(input.value, 10);
-  if (isNaN(val) || val < 1) val = 1;
-  if (val > max) val = max;
-  input.value = val;
-  actualizarSubtotalModal();
-}
-
-function actualizarSubtotalModal() {
-  const prod = productos.find(p => p.id === productoSeleccionadoId);
-  if (!prod) return;
-  const cantidad = parseInt(document.getElementById("cant-input").value, 10) || 1;
-  const subtotal = obtenerPrecioFinal(prod) * cantidad;
-  document.getElementById("cant-subtotal").textContent = `S/ ${subtotal.toFixed(2)}`;
-}
-
-function confirmarAgregarCantidad() {
-  const prod = productos.find(p => p.id === productoSeleccionadoId);
-  if (!prod) return;
-
-  const cantidadSolicitada = parseInt(document.getElementById("cant-input").value, 10) || 1;
-  const precioFinal = obtenerPrecioFinal(prod);
-  const existente = carrito.find(i => i.id === prod.id);
-  const totalFuturo = (existente ? existente.cantidad : 0) + cantidadSolicitada;
-
-  if (totalFuturo > prod.stock) {
-    alert(`Solo hay ${prod.stock} unidades disponibles en stock.`);
+  const itemExistente = carrito.find((i) => i.id === prodId);
+  const cantidadActual = itemExistente ? itemExistente.cantidad : 0;
+  if (cantidadActual + 1 > prod.stock) {
+    alert("No hay más stock disponible de este producto.");
     return;
   }
 
-  if (existente) {
-    existente.cantidad += cantidadSolicitada;
-    existente.precio = precioFinal;
+  if (itemExistente) {
+    itemExistente.cantidad += 1;
   } else {
-    carrito.push({
-      id: prod.id,
-      nombre: prod.nombre,
-      precio: precioFinal,
-      cantidad: cantidadSolicitada
-    });
+    carrito.push({ id: prod.id, nombre: prod.nombre, precio: Number(prod.precio), cantidad: 1 });
   }
+  renderCarrito();
+  mostrarSeccion("panel-carrito");
+};
 
-  guardarEstado();
-  actualizarCarritoUI();
-  cerrarModalCantidad();
-  toggleCarrito();
-}
-
-/* CARRITO LATERAL */
-function toggleCarrito() {
-  document.getElementById("carrito-drawer").classList.toggle("open");
-  document.getElementById("carrito-overlay").classList.toggle("hidden");
-}
-
-function cambiarCantidadCarrito(idProducto, delta) {
-  const item = carrito.find(i => i.id === idProducto);
-  const producto = productos.find(p => p.id === idProducto);
+window.cambiarCantidadCarrito = function (prodId, delta) {
+  const item = carrito.find((i) => i.id === prodId);
+  const prod = productos.find((p) => p.id === prodId);
   if (!item) return;
 
-  item.cantidad += delta;
-  if (item.cantidad <= 0) {
-    carrito = carrito.filter(i => i.id !== idProducto);
-  } else if (producto && item.cantidad > producto.stock) {
-    item.cantidad = producto.stock;
-    alert("Stock máximo alcanzado.");
-  }
-
-  guardarEstado();
-  actualizarCarritoUI();
-}
-
-function actualizarCarritoUI() {
-  const contenedor = document.getElementById("carrito-items");
-  const countSpan = document.getElementById("cart-count");
-  const totalSpan = document.getElementById("carrito-total");
-
-  const totalItems = carrito.reduce((acc, item) => acc + item.cantidad, 0);
-  const totalPrecio = carrito.reduce((acc, item) => acc + (item.precio * item.cantidad), 0);
-
-  countSpan.textContent = totalItems;
-  totalSpan.textContent = `S/ ${totalPrecio.toFixed(2)}`;
-
-  if (carrito.length === 0) {
-    contenedor.innerHTML = `<p class="subtitle" style="text-align:center; margin-top:30px;">Tu carrito está vacío.</p>`;
+  const nuevaCant = item.cantidad + delta;
+  if (nuevaCant <= 0) {
+    carrito = carrito.filter((i) => i.id !== prodId);
+  } else if (prod && nuevaCant > prod.stock) {
+    alert("Supera el stock disponible.");
     return;
-  }
-
-  contenedor.innerHTML = carrito.map(item => `
-    <div class="cart-item">
-      <div>
-        <strong>${item.nombre}</strong>
-        <div class="muted-small">S/ ${item.precio.toFixed(2)} c/u</div>
-      </div>
-      <div class="qty-controls">
-        <button onclick="cambiarCantidadCarrito(${item.id}, -1)">-</button>
-        <span>${item.cantidad}</span>
-        <button onclick="cambiarCantidadCarrito(${item.id}, 1)">+</button>
-      </div>
-    </div>
-  `).join("");
-}
-
-/* CHECKOUT: DIRECCIÓN Y MÉTODO DE PAGO */
-function abrirModalCheckout() {
-  if (carrito.length === 0) {
-    alert("Agrega productos al carrito primero.");
-    return;
-  }
-
-  if (!usuarioActual) {
-    alert("Por favor inicia sesión o crea tu cuenta para continuar con tu pedido.");
-    toggleCarrito();
-    abrirModalAuth();
-    return;
-  }
-
-  const totalItems = carrito.reduce((acc, item) => acc + item.cantidad, 0);
-  const totalPrecio = carrito.reduce((acc, item) => acc + (item.precio * item.cantidad), 0);
-
-  document.getElementById("checkout-cant-items").textContent = totalItems;
-  document.getElementById("checkout-total-final").textContent = `S/ ${totalPrecio.toFixed(2)}`;
-  document.getElementById("checkout-direccion").value = usuarioActual.direccion || "";
-  document.getElementById("checkout-telefono").value = usuarioActual.telefono || "";
-  document.getElementById("checkout-referencia").value = "";
-
-  actualizarCamposEntrega();
-  mostrarInfoPago();
-
-  toggleCarrito();
-  document.getElementById("modal-checkout").classList.remove("hidden");
-}
-
-function cerrarModalCheckout() {
-  document.getElementById("modal-checkout").classList.add("hidden");
-}
-
-function actualizarCamposEntrega() {
-  const tipo = document.querySelector('input[name="tipo-entrega"]:checked').value;
-  const bloqueDir = document.getElementById("bloque-direccion-envio");
-  const inputDir = document.getElementById("checkout-direccion");
-
-  if (tipo === "Envío a domicilio") {
-    bloqueDir.classList.remove("hidden");
-    inputDir.required = true;
   } else {
-    bloqueDir.classList.add("hidden");
-    inputDir.required = false;
+    item.cantidad = nuevaCant;
   }
+  renderCarrito();
+};
+
+function renderCarrito() {
+  const totalUnidades = carrito.reduce((acc, item) => acc + item.cantidad, 0);
+  const totalMonto = carrito.reduce((acc, item) => acc + item.precio * item.cantidad, 0);
+
+  $("contador-carrito").textContent = String(totalUnidades);
+  $("total-carrito").textContent = totalMonto.toFixed(2);
+
+  if (!carrito.length) {
+    $("items-carrito").innerHTML = "<p>Tu carrito está vacío.</p>";
+    return;
+  }
+
+  $("items-carrito").innerHTML = carrito
+    .map(
+      (item) => `
+      <div class="item-carrito">
+        <span><strong>${item.nombre}</strong> — S/ ${(item.precio * item.cantidad).toFixed(2)} (${item.cantidad})</span>
+        <div>
+          <button type="button" onclick="window.cambiarCantidadCarrito('${item.id}', -1)">-</button>
+          <button type="button" onclick="window.cambiarCantidadCarrito('${item.id}', 1)">+</button>
+        </div>
+      </div>
+    `
+    )
+    .join("");
 }
 
-function mostrarInfoPago() {
-  const metodo = document.querySelector('input[name="metodo-pago"]:checked').value;
-  const box = document.getElementById("detalle-pago-box");
-
-  const textos = {
-    "Yape / Plin": "📱 <strong>Yape / Plin al número:</strong> 973 601 242 (Forja & Seguridad). Envía tu captura por WhatsApp al confirmar.",
-    "Pago Contra Entrega": "💵 <strong>Pago Contra Entrega:</strong> Pagas en efectivo exacto o con Yape al momento de recibir tu pedido.",
-    "Transferencia Bancaria": "🏦 <strong>Cuentas Bancarias:</strong> BCP / Interbank / BBVA — Se enviará el número de cuenta por WhatsApp al registrar el pedido.",
-    "Tarjeta de Débito / Crédito": "💳 <strong>Pago con Tarjeta:</strong> Llevamos POS inalámbrico a tu domicilio o te enviamos enlace de pago seguro."
-  };
-
-  box.innerHTML = textos[metodo] || "";
-}
-
-function confirmarPedidoFinal(e) {
-  e.preventDefault();
-  if (carrito.length === 0 || !usuarioActual) return;
-
-  const tipoEntrega = document.querySelector('input[name="tipo-entrega"]:checked').value;
-  const metodoPago = document.querySelector('input[name="metodo-pago"]:checked').value;
-  const telefono = document.getElementById("checkout-telefono").value.trim();
-  const direccionInput = document.getElementById("checkout-direccion").value.trim();
-  const referencia = document.getElementById("checkout-referencia").value.trim();
-
-  const direccionFinal = tipoEntrega === "Recojo en tienda"
-    ? "Recojo en tienda"
-    : (referencia ? `${direccionInput} (Ref: ${referencia})` : direccionInput);
-
-  const total = carrito.reduce((acc, item) => acc + (item.precio * item.cantidad), 0);
-
-  carrito.forEach(item => {
-    const prod = productos.find(p => p.id === item.id);
-    if (prod) prod.stock -= item.cantidad;
-  });
-
-  // Actualiza datos del cliente para futuros pedidos
-  usuarioActual.telefono = telefono;
-  if (tipoEntrega === "Envío a domicilio" && direccionInput) {
-    usuarioActual.direccion = direccionInput;
+async function confirmarPedido() {
+  if (!carrito.length) {
+    alert("Agrega al menos un producto al carrito.");
+    return;
   }
+
+  const nombre = ($("cliente-nombre").value || clienteActual.nombre || "").trim();
+  const telefono = ($("cliente-telefono").value || clienteActual.telefono || "").trim();
+  const tipoEntrega = $("tipo-entrega").value;
+  const direccion = $("direccion-entrega").value.trim();
+  const metodoPago = $("metodo-pago").value;
+
+  if (!nombre || !telefono) {
+    alert("Completa tu nombre y teléfono en Cuenta o antes de pedir.");
+    mostrarSeccion("panel-cuenta");
+    return;
+  }
+  if (tipoEntrega === "Envío a domicilio" && !direccion) {
+    alert("Ingresa la dirección para envío a domicilio.");
+    return;
+  }
+
+  const total = carrito.reduce((acc, item) => acc + item.precio * item.cantidad, 0);
 
   const nuevoPedido = {
-    id: "PED-" + Math.floor(1000 + Math.random() * 9000),
-    fecha: new Date().toLocaleString("es-PE"),
-    clienteNombre: usuarioActual.nombre,
-    clienteEmail: usuarioActual.email,
+    clienteNombre: nombre,
     clienteTelefono: telefono,
-    tipoEntrega: tipoEntrega,
-    clienteDireccion: direccionFinal,
-    metodoPago: metodoPago,
-    items: [...carrito],
-    total: total,
-    estado: "pendiente"
+    tipoEntrega,
+    direccion: direccion || "Recojo en tienda",
+    metodoPago,
+    items: carrito,
+    total,
+    estado: "Pendiente",
+    creadoEn: new Date().toISOString()
   };
 
-  pedidos.unshift(nuevoPedido);
+  await addDoc(collection(db, "pedidos"), nuevoPedido);
+
+  for (const item of carrito) {
+    const prod = productos.find((p) => p.id === item.id);
+    if (prod) {
+      const nuevoStock = Math.max(0, Number(prod.stock) - item.cantidad);
+      await updateDoc(doc(db, "productos", prod.id), { stock: nuevoStock });
+    }
+  }
+
   carrito = [];
-  guardarEstado();
-  actualizarCarritoUI();
-  renderizarOfertas();
-  renderizarProductos();
-  cerrarModalCheckout();
-
-  alert(`¡Pedido ${nuevoPedido.id} confirmado!\nEntrega: ${tipoEntrega}\nPago: ${metodoPago}`);
-  if (usuarioActual.rol === "cliente") {
-    mostrarVista("mis-pedidos");
-  } else {
-    mostrarVista("admin");
-  }
+  $("direccion-entrega").value = "";
+  renderCarrito();
+  alert("Pedido registrado en el servidor correctamente.");
 }
 
-/* MODAL ADMINISTRADOR POR CONTRASEÑA */
-function abrirModalAdmin() {
-  if (usuarioActual && usuarioActual.rol === "admin") {
-    mostrarVista("admin");
-    return;
-  }
-  document.getElementById("admin-pass-input").value = "";
-  document.getElementById("modal-admin-pass").classList.remove("hidden");
-  setTimeout(() => document.getElementById("admin-pass-input").focus(), 50);
-}
-
-function cerrarModalAdmin() {
-  document.getElementById("modal-admin-pass").classList.add("hidden");
-}
-
-function verificarClaveAdmin(e) {
-  e.preventDefault();
-  const claveIngresada = document.getElementById("admin-pass-input").value;
-
-  if (claveIngresada !== CLAVE_ADMIN) {
-    alert("Contraseña de administrador incorrecta.");
+async function guardarCliente() {
+  const nombre = $("cliente-nombre").value.trim();
+  const telefono = $("cliente-telefono").value.trim();
+  if (!nombre || !telefono) {
+    $("estado-cliente").textContent = "Ingresa nombre y teléfono.";
     return;
   }
 
-  usuarioActual = { ...ADMIN_SESSION_DATA };
-  guardarEstado();
-  cerrarModalAdmin();
-  actualizarUIUsuario();
-  mostrarVista("admin");
+  clienteActual = { nombre, telefono };
+  const docId = telefono.replace(/\D/g, "") || `cliente-${Date.now()}`;
+  await setDoc(doc(db, "usuarios", docId), {
+    nombre,
+    telefono,
+    actualizadoEn: new Date().toISOString()
+  });
+
+  $("estado-cliente").textContent = "Datos guardados en el servidor.";
+  renderMisPedidos();
 }
 
-/* CUENTAS DE CLIENTE */
-function abrirModalAuth() {
-  document.getElementById("modal-auth").classList.remove("hidden");
-}
+function renderMisPedidos() {
+  const telLimpio = (clienteActual.telefono || $("cliente-telefono").value || "").replace(/\D/g, "");
+  const mios = telLimpio
+    ? pedidos.filter((p) => (p.clienteTelefono || "").replace(/\D/g, "") === telLimpio)
+    : [];
 
-function cerrarModalAuth() {
-  document.getElementById("modal-auth").classList.add("hidden");
-}
-
-function cambiarModoAuth(modo) {
-  modoAuth = modo;
-  document.getElementById("tab-login").classList.toggle("active", modo === "login");
-  document.getElementById("tab-registro").classList.toggle("active", modo === "registro");
-  document.getElementById("campos-registro").classList.toggle("hidden", modo === "login");
-  document.getElementById("auth-titulo").textContent = modo === "login" ? "Iniciar Sesión" : "Crear Cuenta de Cliente";
-  document.getElementById("btn-auth-submit").textContent = modo === "login" ? "Ingresar" : "Registrarme";
-}
-
-function manejarAuth(e) {
-  e.preventDefault();
-  const email = document.getElementById("auth-email").value.trim().toLowerCase();
-  const pass = document.getElementById("auth-pass").value;
-
-  if (modoAuth === "registro") {
-    const nombre = document.getElementById("auth-nombre").value.trim();
-    const telefono = document.getElementById("auth-telefono").value.trim();
-    const direccion = document.getElementById("auth-direccion").value.trim();
-
-    if (!nombre) return alert("Ingresa tu nombre completo.");
-    if (usuarios.some(u => u.email.toLowerCase() === email)) {
-      return alert("Este correo ya está registrado.");
-    }
-
-    const nuevoUsuario = { nombre, email, pass, telefono, direccion, rol: "cliente" };
-    usuarios.push(nuevoUsuario);
-    usuarioActual = nuevoUsuario;
-    guardarEstado();
-    cerrarModalAuth();
-    actualizarUIUsuario();
-    document.getElementById("form-auth").reset();
-    alert(`¡Bienvenido, ${nombre}! Tu cuenta ha sido creada.`);
-  } else {
-    const encontrado = usuarios.find(u => u.email.toLowerCase() === email && u.pass === pass);
-    if (!encontrado) {
-      return alert("Correo o contraseña incorrectos.");
-    }
-    usuarioActual = encontrado;
-    guardarEstado();
-    cerrarModalAuth();
-    actualizarUIUsuario();
-    document.getElementById("form-auth").reset();
-  }
-}
-
-function cerrarSesion() {
-  usuarioActual = null;
-  guardarEstado();
-  actualizarUIUsuario();
-  mostrarVista("tienda");
-}
-
-function actualizarUIUsuario() {
-  const userArea = document.getElementById("user-area");
-  const navMisPedidos = document.getElementById("nav-mis-pedidos");
-  const navAdmin = document.getElementById("nav-admin");
-  const btnAbrirAdmin = document.getElementById("btn-abrir-admin");
-
-  if (!usuarioActual) {
-    userArea.innerHTML = `<button class="btn-ghost" onclick="abrirModalAuth()">Ingresar / Cuenta</button>`;
-    navMisPedidos.classList.add("hidden");
-    navAdmin.classList.add("hidden");
-    if (btnAbrirAdmin) btnAbrirAdmin.textContent = "🔑 Administrador";
-  } else {
-    userArea.innerHTML = `
-      <span style="font-size:0.88rem;">Hola, <strong>${usuarioActual.nombre.split(" ")[0]}</strong></span>
-      <button class="btn-ghost" onclick="cerrarSesion()">Salir</button>
-    `;
-    if (usuarioActual.rol === "admin") {
-      navAdmin.classList.remove("hidden");
-      navMisPedidos.classList.add("hidden");
-      if (btnAbrirAdmin) btnAbrirAdmin.textContent = "🔓 Admin Activo";
-    } else {
-      navMisPedidos.classList.remove("hidden");
-      navAdmin.classList.add("hidden");
-      if (btnAbrirAdmin) btnAbrirAdmin.textContent = "🔑 Administrador";
-    }
-  }
-}
-
-function renderizarMisPedidos() {
-  const contenedor = document.getElementById("lista-mis-pedidos");
-  if (!usuarioActual) return;
-
-  const misPedidos = pedidos.filter(p => p.clienteEmail === usuarioActual.email);
-  if (misPedidos.length === 0) {
-    contenedor.innerHTML = `<p class="subtitle">Aún no has realizado ningún pedido.</p>`;
+  if (!mios.length) {
+    $("mis-pedidos").innerHTML = "<p>No hay pedidos asociados a este teléfono todavía.</p>";
     return;
   }
 
-  contenedor.innerHTML = misPedidos.map(p => `
-    <div class="pedido-card">
-      <div class="pedido-top">
-        <div>
-          <strong>Pedido ${p.id}</strong> • <span class="muted-small">${p.fecha}</span>
-        </div>
-        <span class="estado-badge ${p.estado === 'hecho' ? 'estado-hecho' : 'estado-pendiente'}">
-          ${p.estado === 'hecho' ? '✓ Entregado / Hecho' : '⏳ Pendiente'}
-        </span>
+  $("mis-pedidos").innerHTML = mios
+    .map(
+      (p) => `
+      <div class="pedido-item">
+        <strong>Pedido #${p.id.slice(0, 6)}</strong> — Estado: <strong>${p.estado}</strong> — Total: S/ ${Number(p.total).toFixed(2)}<br/>
+        Entrega: ${p.tipoEntrega} (${p.direccion}) | Pago: ${p.metodoPago}
       </div>
-      <div class="pedido-meta-badges">
-        <span class="meta-pill">📍 ${p.clienteDireccion}</span>
-        <span class="meta-pill">💳 ${p.metodoPago || "Por coordinar"}</span>
-        <span class="meta-pill">📞 ${p.clienteTelefono}</span>
-      </div>
-      <ul style="margin-left:18px; margin-bottom:10px;">
-        ${p.items.map(i => `<li>${i.cantidad}x ${i.nombre} — S/ ${(i.precio * i.cantidad).toFixed(2)}</li>`).join("")}
-      </ul>
-      <div style="text-align:right;">
-        <strong style="color:#fbbf24;">Total: S/ ${p.total.toFixed(2)}</strong>
-      </div>
-    </div>
-  `).join("");
+    `
+    )
+    .join("");
 }
 
-function cambiarTabAdmin(tab, boton) {
-  tabAdminActual = tab;
-  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-  boton.classList.add("active");
-  renderizarPanelAdmin();
+function verificarClaveAdmin() {
+  const ingresada = ($("clave-admin-input").value || "").trim();
+  if (ingresada === CLAVE_ADMIN) {
+    adminAutenticado = true;
+    $("error-admin").textContent = "";
+    $("admin-login").classList.add("oculto");
+    $("admin-contenido").classList.remove("oculto");
+    renderAdmin();
+  } else {
+    $("error-admin").textContent = "Contraseña incorrecta.";
+  }
 }
 
-function renderizarPanelAdmin() {
-  const hechos = pedidos.filter(p => p.estado === "hecho");
-  const pendientes = pedidos.filter(p => p.estado === "pendiente");
+async function agregarProductoAdmin() {
+  const nombre = $("prod-nombre").value.trim();
+  const precio = parseFloat($("prod-precio").value);
+  const stock = parseInt($("prod-stock").value, 10);
+  const categoria = $("prod-categoria").value;
+  const oferta = $("prod-oferta").checked;
 
-  const totalVentas = hechos.reduce((acc, p) => acc + p.total, 0);
-  const totalPendiente = pendientes.reduce((acc, p) => acc + p.total, 0);
+  if (!nombre || isNaN(precio) || precio <= 0 || isNaN(stock) || stock < 0) {
+    alert("Completa nombre, precio mayor a 0 y stock válido.");
+    return;
+  }
 
-  document.getElementById("stat-ventas-total").textContent = `S/ ${totalVentas.toFixed(2)}`;
-  document.getElementById("stat-pendiente-monto").textContent = `S/ ${totalPendiente.toFixed(2)}`;
-  document.getElementById("stat-pedidos-hechos").textContent = hechos.length;
-  document.getElementById("stat-pedidos-pendientes").textContent = pendientes.length;
+  await addDoc(collection(db, "productos"), {
+    nombre,
+    precio,
+    stock,
+    categoria,
+    oferta
+  });
 
-  const contenedor = document.getElementById("admin-contenido");
+  $("prod-nombre").value = "";
+  $("prod-precio").value = "";
+  $("prod-stock").value = "";
+  $("prod-oferta").checked = false;
+}
 
-  if (tabAdminActual === "pendientes" || tabAdminActual === "hechos") {
-    const lista = tabAdminActual === "pendientes" ? pendientes : hechos;
-    if (lista.length === 0) {
-      contenedor.innerHTML = `<div class="pedido-card"><p class="subtitle">No hay pedidos en esta sección.</p></div>`;
+window.ajustarStockAdmin = async function (prodId, nuevoStockStr) {
+  const nuevoStock = parseInt(nuevoStockStr, 10);
+  if (isNaN(nuevoStock) || nuevoStock < 0) return;
+  await updateDoc(doc(db, "productos", prodId), { stock: nuevoStock });
+};
+
+window.toggleOfertaAdmin = async function (prodId, ofertaActual) {
+  await updateDoc(doc(db, "productos", prodId), { oferta: !ofertaActual });
+};
+
+window.eliminarProductoAdmin = async function (prodId) {
+  await deleteDoc(doc(db, "productos", prodId));
+};
+
+window.cambiarEstadoPedidoAdmin = async function (pedidoId, nuevoEstado) {
+  await updateDoc(doc(db, "pedidos", pedidoId), { estado: nuevoEstado });
+};
+
+function renderAdmin() {
+  if (!adminAutenticado) return;
+
+  const ventasConfirmadas = pedidos
+    .filter((p) => p.estado === "Confirmado" || p.estado === "Entregado")
+    .reduce((acc, p) => acc + Number(p.total || 0), 0);
+
+  $("admin-ventas").textContent = ventasConfirmadas.toFixed(2);
+  $("admin-total-pedidos").textContent = String(pedidos.length);
+
+  $("admin-inventario").innerHTML = productos
+    .map(
+      (p) => `
+      <div class="fila-admin">
+        <span><strong>${p.nombre}</strong> (S/ ${Number(p.precio).toFixed(2)})</span>
+        <label>
+          Stock:
+          <input type="number" min="0" value="${p.stock}" onchange="window.ajustarStockAdmin('${p.id}', this.value)" />
+        </label>
+        <button type="button" onclick="window.toggleOfertaAdmin('${p.id}', ${Boolean(p.oferta)})">
+          ${p.oferta ? "Quitar oferta" : "Poner oferta"}
+        </button>
+        <button type="button" onclick="window.eliminarProductoAdmin('${p.id}')">Eliminar</button>
+      </div>
+    `
+    )
+    .join("");
+
+  $("admin-pedidos").innerHTML = pedidos.length
+    ? pedidos
+        .map(
+          (p) => `
+          <div class="fila-admin">
+            <div>
+              <strong>${p.clienteNombre}</strong> (${p.clienteTelefono}) — S/ ${Number(p.total).toFixed(2)}<br/>
+              ${p.tipoEntrega}: ${p.direccion} | Pago: ${p.metodoPago}
+            </div>
+            <select onchange="window.cambiarEstadoPedidoAdmin('${p.id}', this.value)">
+              <option value="Pendiente" ${p.estado === "Pendiente" ? "selected" : ""}>Pendiente</option>
+              <option value="Confirmado" ${p.estado === "Confirmado" ? "selected" : ""}>Confirmado</option>
+              <option value="Entregado" ${p.estado === "Entregado" ? "selected" : ""}>Entregado</option>
+              <option value="Cancelado" ${p.estado === "Cancelado" ? "selected" : ""}>Cancelado</option>
+            </select>
+          </div>
+        `
+        )
+        .join("")
+    : "<p>No hay pedidos registrados aún.</p>";
+}
+
+function iniciarEscuchaFirestore() {
+  let semillaEjecutada = false;
+
+  onSnapshot(collection(db, "productos"), async (snap) => {
+    if (snap.empty && !semillaEjecutada) {
+      semillaEjecutada = true;
+      for (const item of PRODUCTOS_INICIALES) {
+        await setDoc(doc(db, "productos", item.id), {
+          nombre: item.nombre,
+          precio: item.precio,
+          stock: item.stock,
+          categoria: item.categoria,
+          oferta: item.oferta
+        });
+      }
       return;
     }
 
-    contenedor.innerHTML = lista.map(p => `
-      <div class="pedido-card">
-        <div class="pedido-top">
-          <div>
-            <strong>${p.id}</strong> | Cliente: <strong>${p.clienteNombre}</strong> (📞 ${p.clienteTelefono})
-            <div class="muted-small">Fecha: ${p.fecha}</div>
-          </div>
-          <span class="estado-badge ${p.estado === 'hecho' ? 'estado-hecho' : 'estado-pendiente'}">
-            ${p.estado === 'hecho' ? 'Venta Realizada' : 'Pendiente'}
-          </span>
-        </div>
-        <div class="pedido-meta-badges">
-          <span class="meta-pill">🚚 ${p.tipoEntrega || "Envío"}: <strong>${p.clienteDireccion}</strong></span>
-          <span class="meta-pill">💳 Pago: <strong>${p.metodoPago || "No especificado"}</strong></span>
-        </div>
-        <ul style="margin-left:18px; margin-bottom:12px;">
-          ${p.items.map(i => `<li>${i.cantidad}x ${i.nombre} (S/ ${(i.precio * i.cantidad).toFixed(2)})</li>`).join("")}
-        </ul>
-        <div class="pedido-footer">
-          <strong style="color:#fbbf24;">Total: S/ ${p.total.toFixed(2)}</strong>
-          ${p.estado === "pendiente"
-            ? `<button class="btn-primary" onclick="cambiarEstadoPedido('${p.id}', 'hecho')">✓ Marcar como Ya Hecho (Venta)</button>`
-            : `<button class="btn-ghost" onclick="cambiarEstadoPedido('${p.id}', 'pendiente')">↩ Regresar a Pendiente</button>`
-          }
-        </div>
-      </div>
-    `).join("");
-  } else if (tabAdminActual === "inventario") {
-    contenedor.innerHTML = `
-      <div class="tabla-responsive">
-        <table class="tabla-inventario">
-          <thead>
-            <tr>
-              <th>Producto</th>
-              <th>Categoría</th>
-              <th>Precio</th>
-              <th>Stock</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${productos.map(p => {
-              const desc = calcularDescuentoPorcentaje(p);
-              return `
-                <tr>
-                  <td>
-                    <strong>${p.nombre}</strong>
-                    ${desc > 0 ? `<span class="estado-badge estado-pendiente" style="margin-left:6px;">-${desc}%</span>` : ""}
-                    <br><small class="muted-small">${p.acabado}</small>
-                  </td>
-                  <td>${nombreCategoria(p.categoria)}</td>
-                  <td>
-                    ${desc > 0
-                      ? `<small style="text-decoration:line-through; color:#94a3b8;">S/ ${p.precio.toFixed(2)}</small><br><strong style="color:#fbbf24;">S/ ${p.precioOferta.toFixed(2)}</strong>`
-                      : `<strong>S/ ${p.precio.toFixed(2)}</strong>`
-                    }
-                  </td>
-                  <td>${p.stock} unid.</td>
-                  <td style="display:flex; gap:6px; flex-wrap:wrap;">
-                    <button class="btn-small" onclick="sumarStock(${p.id}, 5)">+5 Stock</button>
-                    <button class="btn-ghost" style="min-height:34px; padding:4px 10px; font-size:0.8rem;" onclick="configurarOfertaProducto(${p.id})">
-                      ${desc > 0 ? "Editar Oferta" : "Poner Oferta"}
-                    </button>
-                  </td>
-                </tr>
-              `;
-            }).join("")}
-          </tbody>
-        </table>
-      </div>
-    `;
-  }
-}
-
-function cambiarEstadoPedido(idPedido, nuevoEstado) {
-  const pedido = pedidos.find(p => p.id === idPedido);
-  if (!pedido) return;
-  pedido.estado = nuevoEstado;
-  guardarEstado();
-  renderizarPanelAdmin();
-}
-
-function sumarStock(idProducto, cantidad) {
-  const prod = productos.find(p => p.id === idProducto);
-  if (!prod) return;
-  prod.stock += cantidad;
-  guardarEstado();
-  renderizarPanelAdmin();
-}
-
-function configurarOfertaProducto(idProducto) {
-  const prod = productos.find(p => p.id === idProducto);
-  if (!prod) return;
-
-  const actual = prod.precioOferta ? prod.precioOferta.toFixed(2) : "";
-  const entrada = prompt(
-    `Precio normal de "${prod.nombre}": S/ ${prod.precio.toFixed(2)}\nIngresa el precio de oferta en S/ (o deja vacío / 0 para quitar oferta):`,
-    actual
-  );
-
-  if (entrada === null) return;
-  const valor = parseFloat(entrada);
-  if (!isNaN(valor) && valor > 0 && valor < prod.precio) {
-    prod.precioOferta = valor;
-  } else {
-    prod.precioOferta = null;
-  }
-
-  guardarEstado();
-  renderizarPanelAdmin();
-  renderizarOfertas();
-  renderizarProductos();
-}
-
-function abrirModalNuevoProducto() {
-  document.getElementById("modal-producto").classList.remove("hidden");
-}
-
-function cerrarModalNuevoProducto() {
-  document.getElementById("modal-producto").classList.add("hidden");
-}
-
-function guardarNuevoProducto(e) {
-  e.preventDefault();
-  const nombre = document.getElementById("prod-nombre").value.trim();
-  const categoria = document.getElementById("prod-categoria").value;
-  const acabado = document.getElementById("prod-acabado").value.trim();
-  const precio = parseFloat(document.getElementById("prod-precio").value);
-  const ofertaRaw = parseFloat(document.getElementById("prod-oferta").value);
-  const stock = parseInt(document.getElementById("prod-stock").value, 10);
-
-  const precioOferta = (!isNaN(ofertaRaw) && ofertaRaw > 0 && ofertaRaw < precio) ? ofertaRaw : null;
-
-  productos.push({
-    id: Date.now(),
-    nombre,
-    categoria,
-    acabado,
-    precio,
-    precioOferta,
-    stock,
-    icono: "🔐"
+    productos = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderCatalogo();
+    renderCarrito();
+    renderAdmin();
   });
 
-  guardarEstado();
-  cerrarModalNuevoProducto();
-  e.target.reset();
-  renderizarPanelAdmin();
-  renderizarOfertas();
-  renderizarProductos();
-  alert("Producto agregado al catálogo.");
+  onSnapshot(collection(db, "pedidos"), (snap) => {
+    pedidos = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (b.creadoEn || "").localeCompare(a.creadoEn || ""));
+    renderMisPedidos();
+    renderAdmin();
+  });
 }
+
+// Eventos de interfaz
+$("btn-carrito").addEventListener("click", () => mostrarSeccion("panel-carrito"));
+$("btn-cuenta").addEventListener("click", () => mostrarSeccion("panel-cuenta"));
+$("btn-admin").addEventListener("click", () => {
+  mostrarSeccion("panel-admin");
+  if (adminAutenticado) {
+    $("admin-login").classList.add("oculto");
+    $("admin-contenido").classList.remove("oculto");
+    renderAdmin();
+  }
+});
+
+$("buscador").addEventListener("input", renderCatalogo);
+$("filtro-categoria").addEventListener("change", renderCatalogo);
+$("solo-ofertas").addEventListener("change", renderCatalogo);
+$("btn-confirmar-pedido").addEventListener("click", confirmarPedido);
+$("btn-guardar-cliente").addEventListener("click", guardarCliente);
+$("btn-entrar-admin").addEventListener("click", verificarClaveAdmin);
+$("btn-agregar-producto").addEventListener("click", agregarProductoAdmin);
+
+renderCarrito();
+iniciarEscuchaFirestore();
+
