@@ -1,404 +1,277 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import {
-  getFirestore,
-  collection,
-  doc,
-  setDoc,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  onSnapshot
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FORJA &amp; SEGURIDAD — Chapas, Manijas y Cerrojos</title>
+  <link rel="stylesheet" href="estilos.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">🔒</div>
+      <div>
+        <h1>FORJA &amp; SEGURIDAD</h1>
+        <span class="subtitle">Chapas • Manijas • Cerrojos</span>
+      </div>
+    </div>
 
-const firebaseConfig = {
-  apiKey: "AIzaSyDDhsv1WiyKHv5iK8cdS5wWSvzGsUt1iEE",
-  authDomain: "chapas-7386f.firebaseapp.com",
-  projectId: "chapas-7386f",
-  storageBucket: "chapas-7386f.firebasestorage.app",
-  messagingSenderId: "323963002162",
-  appId: "1:323963002162:web:c96d24143fa0de970b0b2b"
-};
+    <nav class="nav-actions">
+      <button id="btn-catalogo" class="nav-link activo" type="button">Catálogo</button>
+      <button id="btn-admin" class="nav-link" type="button">Panel Admin</button>
+      <button id="btn-carrito" class="btn-carrito" type="button">
+        🛒 Carrito <span id="contador-carrito" class="badge-contador">0</span>
+      </button>
+      <span id="badge-admin-activo" class="badge-admin oculto">🛡️ Admin Activo</span>
+      <span id="saludo-admin" class="saludo-admin oculto">Hola, Administrador</span>
+      <button id="btn-salir-admin" class="btn-salir oculto" type="button">Salir</button>
+      <button id="btn-cuenta" class="nav-link" type="button">Cuenta</button>
+    </nav>
+  </header>
 
-const CLAVE_ADMIN = "AdminForja2026";
-
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-
-const PRODUCTOS_INICIALES = [
-  { id: "prod-1", nombre: "Chapa de Seguridad Acero 3 Golpes", precio: 85.0, stock: 15, categoria: "Chapas", oferta: true },
-  { id: "prod-2", nombre: "Candado Blindado Arco Corto 60mm", precio: 42.0, stock: 25, categoria: "Candados", oferta: false },
-  { id: "prod-3", nombre: "Bisagra Reforzada Acero Inoxidable (Par)", precio: 18.5, stock: 40, categoria: "Bisagras", oferta: true },
-  { id: "prod-4", nombre: "Cerrojo de Alta Seguridad Llave Multipunto", precio: 110.0, stock: 10, categoria: "Seguridad", oferta: false }
-];
-
-let productos = [];
-let pedidos = [];
-let carrito = [];
-let clienteActual = { nombre: "", telefono: "" };
-let adminAutenticado = false;
-
-const $ = (id) => document.getElementById(id);
-
-function mostrarSeccion(idSeccion) {
-  ["panel-carrito", "panel-cuenta", "panel-admin"].forEach((id) => {
-    $(id).classList.toggle("oculto", id !== idSeccion);
-  });
-}
-
-function renderCatalogo() {
-  const texto = ($("buscador").value || "").trim().toLowerCase();
-  const cat = $("filtro-categoria").value;
-  const soloOfertas = $("solo-ofertas").checked;
-
-  const filtrados = productos.filter((p) => {
-    const coincideTexto = !texto || p.nombre.toLowerCase().includes(texto);
-    const coincideCat = cat === "todas" || p.categoria === cat;
-    const coincideOferta = !soloOfertas || Boolean(p.oferta);
-    return coincideTexto && coincideCat && coincideOferta;
-  });
-
-  if (!filtrados.length) {
-    $("catalogo").innerHTML = "<p>No hay productos que coincidan con el filtro.</p>";
-    return;
-  }
-
-  $("catalogo").innerHTML = filtrados
-    .map(
-      (p) => `
-      <article class="producto-card">
-        ${p.oferta ? '<span class="badge-oferta">OFERTA</span>' : ""}
-        <h3>${p.nombre}</h3>
-        <p>Categoría: ${p.categoria}</p>
-        <p class="precio">S/ ${Number(p.precio).toFixed(2)}</p>
-        <p>Stock disponible: <strong>${p.stock}</strong></p>
-        <button type="button" ${p.stock <= 0 ? "disabled" : ""} onclick="window.agregarAlCarrito('${p.id}')">
-          ${p.stock > 0 ? "Agregar al carrito" : "Sin stock"}
-        </button>
-      </article>
-    `
-    )
-    .join("");
-}
-
-window.agregarAlCarrito = function (prodId) {
-  const prod = productos.find((p) => p.id === prodId);
-  if (!prod || prod.stock <= 0) return;
-
-  const itemExistente = carrito.find((i) => i.id === prodId);
-  const cantidadActual = itemExistente ? itemExistente.cantidad : 0;
-  if (cantidadActual + 1 > prod.stock) {
-    alert("No hay más stock disponible de este producto.");
-    return;
-  }
-
-  if (itemExistente) {
-    itemExistente.cantidad += 1;
-  } else {
-    carrito.push({ id: prod.id, nombre: prod.nombre, precio: Number(prod.precio), cantidad: 1 });
-  }
-  renderCarrito();
-  mostrarSeccion("panel-carrito");
-};
-
-window.cambiarCantidadCarrito = function (prodId, delta) {
-  const item = carrito.find((i) => i.id === prodId);
-  const prod = productos.find((p) => p.id === prodId);
-  if (!item) return;
-
-  const nuevaCant = item.cantidad + delta;
-  if (nuevaCant <= 0) {
-    carrito = carrito.filter((i) => i.id !== prodId);
-  } else if (prod && nuevaCant > prod.stock) {
-    alert("Supera el stock disponible.");
-    return;
-  } else {
-    item.cantidad = nuevaCant;
-  }
-  renderCarrito();
-};
-
-function renderCarrito() {
-  const totalUnidades = carrito.reduce((acc, item) => acc + item.cantidad, 0);
-  const totalMonto = carrito.reduce((acc, item) => acc + item.precio * item.cantidad, 0);
-
-  $("contador-carrito").textContent = String(totalUnidades);
-  $("total-carrito").textContent = totalMonto.toFixed(2);
-
-  if (!carrito.length) {
-    $("items-carrito").innerHTML = "<p>Tu carrito está vacío.</p>";
-    return;
-  }
-
-  $("items-carrito").innerHTML = carrito
-    .map(
-      (item) => `
-      <div class="item-carrito">
-        <span><strong>${item.nombre}</strong> — S/ ${(item.precio * item.cantidad).toFixed(2)} (${item.cantidad})</span>
-        <div>
-          <button type="button" onclick="window.cambiarCantidadCarrito('${item.id}', -1)">-</button>
-          <button type="button" onclick="window.cambiarCantidadCarrito('${item.id}', 1)">+</button>
+  <main class="container">
+    <section class="hero-banner">
+      <div class="hero-texto">
+        <span class="hero-kicker">⚡ LÍNEA RESIDENCIAL &amp; ALTA SEGURIDAD</span>
+        <h2>Protege y renueva tus puertas con estilo</h2>
+        <p>Chapas para dormitorio y baño, manijas de diseño interior y cerrojos reforzados en oferta.</p>
+      </div>
+      <div class="hero-highlights">
+        <div class="highlight-card">
+          <strong>🔥 Ofertas Activas</strong>
+          <span>Ahorra hasta 25%</span>
+        </div>
+        <div class="highlight-card">
+          <strong>🚚 Envío y Pago Fácil</strong>
+          <span>Yape, Plin, Transferencia o Contra Entrega</span>
         </div>
       </div>
-    `
-    )
-    .join("");
-}
+    </section>
 
-async function confirmarPedido() {
-  if (!carrito.length) {
-    alert("Agrega al menos un producto al carrito.");
-    return;
-  }
-
-  const nombre = ($("cliente-nombre").value || clienteActual.nombre || "").trim();
-  const telefono = ($("cliente-telefono").value || clienteActual.telefono || "").trim();
-  const tipoEntrega = $("tipo-entrega").value;
-  const direccion = $("direccion-entrega").value.trim();
-  const metodoPago = $("metodo-pago").value;
-
-  if (!nombre || !telefono) {
-    alert("Completa tu nombre y teléfono en Cuenta o antes de pedir.");
-    mostrarSeccion("panel-cuenta");
-    return;
-  }
-  if (tipoEntrega === "Envío a domicilio" && !direccion) {
-    alert("Ingresa la dirección para envío a domicilio.");
-    return;
-  }
-
-  const total = carrito.reduce((acc, item) => acc + item.precio * item.cantidad, 0);
-
-  const nuevoPedido = {
-    clienteNombre: nombre,
-    clienteTelefono: telefono,
-    tipoEntrega,
-    direccion: direccion || "Recojo en tienda",
-    metodoPago,
-    items: carrito,
-    total,
-    estado: "Pendiente",
-    creadoEn: new Date().toISOString()
-  };
-
-  await addDoc(collection(db, "pedidos"), nuevoPedido);
-
-  for (const item of carrito) {
-    const prod = productos.find((p) => p.id === item.id);
-    if (prod) {
-      const nuevoStock = Math.max(0, Number(prod.stock) - item.cantidad);
-      await updateDoc(doc(db, "productos", prod.id), { stock: nuevoStock });
-    }
-  }
-
-  carrito = [];
-  $("direccion-entrega").value = "";
-  renderCarrito();
-  alert("Pedido registrado en el servidor correctamente.");
-}
-
-async function guardarCliente() {
-  const nombre = $("cliente-nombre").value.trim();
-  const telefono = $("cliente-telefono").value.trim();
-  if (!nombre || !telefono) {
-    $("estado-cliente").textContent = "Ingresa nombre y teléfono.";
-    return;
-  }
-
-  clienteActual = { nombre, telefono };
-  const docId = telefono.replace(/\D/g, "") || `cliente-${Date.now()}`;
-  await setDoc(doc(db, "usuarios", docId), {
-    nombre,
-    telefono,
-    actualizadoEn: new Date().toISOString()
-  });
-
-  $("estado-cliente").textContent = "Datos guardados en el servidor.";
-  renderMisPedidos();
-}
-
-function renderMisPedidos() {
-  const telLimpio = (clienteActual.telefono || $("cliente-telefono").value || "").replace(/\D/g, "");
-  const mios = telLimpio
-    ? pedidos.filter((p) => (p.clienteTelefono || "").replace(/\D/g, "") === telLimpio)
-    : [];
-
-  if (!mios.length) {
-    $("mis-pedidos").innerHTML = "<p>No hay pedidos asociados a este teléfono todavía.</p>";
-    return;
-  }
-
-  $("mis-pedidos").innerHTML = mios
-    .map(
-      (p) => `
-      <div class="pedido-item">
-        <strong>Pedido #${p.id.slice(0, 6)}</strong> — Estado: <strong>${p.estado}</strong> — Total: S/ ${Number(p.total).toFixed(2)}<br/>
-        Entrega: ${p.tipoEntrega} (${p.direccion}) | Pago: ${p.metodoPago}
+    <section class="ofertas-especiales card-seccion">
+      <div class="seccion-header">
+        <div>
+          <span class="kicker-rojo">🔥 OPORTUNIDADES DEL DÍA</span>
+          <h2>Ofertas Especiales</h2>
+        </div>
+        <button id="btn-ver-todas-ofertas" class="link-ofertas" type="button">Ver todas las ofertas →</button>
       </div>
-    `
-    )
-    .join("");
-}
 
-function verificarClaveAdmin() {
-  const ingresada = ($("clave-admin-input").value || "").trim();
-  if (ingresada === CLAVE_ADMIN) {
-    adminAutenticado = true;
-    $("error-admin").textContent = "";
-    $("admin-login").classList.add("oculto");
-    $("admin-contenido").classList.remove("oculto");
-    renderAdmin();
-  } else {
-    $("error-admin").textContent = "Contraseña incorrecta.";
-  }
-}
-
-async function agregarProductoAdmin() {
-  const nombre = $("prod-nombre").value.trim();
-  const precio = parseFloat($("prod-precio").value);
-  const stock = parseInt($("prod-stock").value, 10);
-  const categoria = $("prod-categoria").value;
-  const oferta = $("prod-oferta").checked;
-
-  if (!nombre || isNaN(precio) || precio <= 0 || isNaN(stock) || stock < 0) {
-    alert("Completa nombre, precio mayor a 0 y stock válido.");
-    return;
-  }
-
-  await addDoc(collection(db, "productos"), {
-    nombre,
-    precio,
-    stock,
-    categoria,
-    oferta
-  });
-
-  $("prod-nombre").value = "";
-  $("prod-precio").value = "";
-  $("prod-stock").value = "";
-  $("prod-oferta").checked = false;
-}
-
-window.ajustarStockAdmin = async function (prodId, nuevoStockStr) {
-  const nuevoStock = parseInt(nuevoStockStr, 10);
-  if (isNaN(nuevoStock) || nuevoStock < 0) return;
-  await updateDoc(doc(db, "productos", prodId), { stock: nuevoStock });
-};
-
-window.toggleOfertaAdmin = async function (prodId, ofertaActual) {
-  await updateDoc(doc(db, "productos", prodId), { oferta: !ofertaActual });
-};
-
-window.eliminarProductoAdmin = async function (prodId) {
-  await deleteDoc(doc(db, "productos", prodId));
-};
-
-window.cambiarEstadoPedidoAdmin = async function (pedidoId, nuevoEstado) {
-  await updateDoc(doc(db, "pedidos", pedidoId), { estado: nuevoEstado });
-};
-
-function renderAdmin() {
-  if (!adminAutenticado) return;
-
-  const ventasConfirmadas = pedidos
-    .filter((p) => p.estado === "Confirmado" || p.estado === "Entregado")
-    .reduce((acc, p) => acc + Number(p.total || 0), 0);
-
-  $("admin-ventas").textContent = ventasConfirmadas.toFixed(2);
-  $("admin-total-pedidos").textContent = String(pedidos.length);
-
-  $("admin-inventario").innerHTML = productos
-    .map(
-      (p) => `
-      <div class="fila-admin">
-        <span><strong>${p.nombre}</strong> (S/ ${Number(p.precio).toFixed(2)})</span>
-        <label>
-          Stock:
-          <input type="number" min="0" value="${p.stock}" onchange="window.ajustarStockAdmin('${p.id}', this.value)" />
-        </label>
-        <button type="button" onclick="window.toggleOfertaAdmin('${p.id}', ${Boolean(p.oferta)})">
-          ${p.oferta ? "Quitar oferta" : "Poner oferta"}
-        </button>
-        <button type="button" onclick="window.eliminarProductoAdmin('${p.id}')">Eliminar</button>
-      </div>
-    `
-    )
-    .join("");
-
-  $("admin-pedidos").innerHTML = pedidos.length
-    ? pedidos
-        .map(
-          (p) => `
-          <div class="fila-admin">
-            <div>
-              <strong>${p.clienteNombre}</strong> (${p.clienteTelefono}) — S/ ${Number(p.total).toFixed(2)}<br/>
-              ${p.tipoEntrega}: ${p.direccion} | Pago: ${p.metodoPago}
-            </div>
-            <select onchange="window.cambiarEstadoPedidoAdmin('${p.id}', this.value)">
-              <option value="Pendiente" ${p.estado === "Pendiente" ? "selected" : ""}>Pendiente</option>
-              <option value="Confirmado" ${p.estado === "Confirmado" ? "selected" : ""}>Confirmado</option>
-              <option value="Entregado" ${p.estado === "Entregado" ? "selected" : ""}>Entregado</option>
-              <option value="Cancelado" ${p.estado === "Cancelado" ? "selected" : ""}>Cancelado</option>
-            </select>
+      <div class="grid-ofertas-especiales">
+        <article class="oferta-especial-card" data-filtro="Dormitorio">
+          <div class="oferta-top">
+            <span class="oferta-cat">Dormitorio</span>
+            <span class="descuento-pill">-22% OFERTA</span>
           </div>
-        `
-        )
-        .join("")
-    : "<p>No hay pedidos registrados aún.</p>";
-}
+          <div class="oferta-icono" aria-hidden="true">🚪</div>
+        </article>
 
-function iniciarEscuchaFirestore() {
-  let semillaEjecutada = false;
+        <article class="oferta-especial-card" data-filtro="Baño">
+          <div class="oferta-top">
+            <span class="oferta-cat">Baño</span>
+            <span class="descuento-pill">-24% OFERTA</span>
+          </div>
+          <div class="oferta-icono" aria-hidden="true">🚿</div>
+        </article>
 
-  onSnapshot(collection(db, "productos"), async (snap) => {
-    if (snap.empty && !semillaEjecutada) {
-      semillaEjecutada = true;
-      for (const item of PRODUCTOS_INICIALES) {
-        await setDoc(doc(db, "productos", item.id), {
-          nombre: item.nombre,
-          precio: item.precio,
-          stock: item.stock,
-          categoria: item.categoria,
-          oferta: item.oferta
+        <article class="oferta-especial-card" data-filtro="Manija">
+          <div class="oferta-top">
+            <span class="oferta-cat">Manija Interior</span>
+            <span class="descuento-pill">-22% OFERTA</span>
+          </div>
+          <div class="oferta-icono" aria-hidden="true">🛠️</div>
+        </article>
+
+        <article class="oferta-especial-card" data-filtro="Cerrojo">
+          <div class="oferta-top">
+            <span class="oferta-cat">Cerrojo</span>
+            <span class="descuento-pill">-20% OFERTA</span>
+          </div>
+          <div class="oferta-icono" aria-hidden="true">🔐</div>
+        </article>
+      </div>
+    </section>
+
+    <section class="filtros">
+      <input id="buscador" type="search" placeholder="Buscar chapa, candado, bisagra..." />
+      <select id="filtro-categoria">
+        <option value="todas">Todas las categorías</option>
+        <option value="Chapas">Chapas</option>
+        <option value="Candados">Candados</option>
+        <option value="Bisagras">Bisagras</option>
+        <option value="Seguridad">Seguridad</option>
+      </select>
+      <label class="check-ofertas">
+        <input id="solo-ofertas" type="checkbox" />
+        Solo ofertas
+      </label>
+    </section>
+
+    <section id="seccion-catalogo">
+      <h2>Catálogo</h2>
+      <div id="catalogo" class="grid-productos"></div>
+    </section>
+
+    <section id="panel-carrito" class="card oculto">
+      <h2>Carrito de compras</h2>
+      <div id="items-carrito"></div>
+      <p>Total: <strong>S/ <span id="total-carrito">0.00</span></strong></p>
+
+      <div class="checkout-form">
+        <label>
+          Tipo de entrega:
+          <select id="tipo-entrega">
+            <option value="Envío a domicilio">Envío a domicilio</option>
+            <option value="Recojo en tienda">Recojo en tienda</option>
+          </select>
+        </label>
+        <label>
+          Dirección / Referencia:
+          <input id="direccion-entrega" type="text" placeholder="Ej. Jr. Huánuco 123" />
+        </label>
+        <label>
+          Método de pago:
+          <select id="metodo-pago">
+            <option value="Yape / Plin">Yape / Plin</option>
+            <option value="Pago Contra Entrega">Pago Contra Entrega</option>
+            <option value="Transferencia Bancaria">Transferencia Bancaria</option>
+            <option value="Tarjeta">Tarjeta</option>
+          </select>
+        </label>
+        <button id="btn-confirmar-pedido" class="btn-primario" type="button">Confirmar pedido</button>
+      </div>
+    </section>
+
+    <section id="panel-cuenta" class="card oculto">
+      <h2>Cuenta de cliente</h2>
+      <div class="form-inline">
+        <input id="cliente-nombre" type="text" placeholder="Tu nombre" />
+        <input id="cliente-telefono" type="tel" placeholder="Tu teléfono / WhatsApp" />
+        <button id="btn-guardar-cliente" class="btn-primario" type="button">Guardar datos</button>
+      </div>
+      <p id="estado-cliente"></p>
+      <h3>Mis pedidos</h3>
+      <div id="mis-pedidos"></div>
+    </section>
+
+    <section id="panel-admin" class="card oculto">
+      <h2>Panel de Administración</h2>
+      <div id="admin-login">
+        <div class="form-inline">
+          <input id="clave-admin-input" type="password" placeholder="Contraseña de administrador" />
+          <button id="btn-entrar-admin" class="btn-primario" type="button">Entrar al Panel</button>
+        </div>
+        <p id="error-admin" class="error-texto"></p>
+      </div>
+
+      <div id="admin-contenido" class="oculto">
+        <div class="resumen-admin">
+          <div>Ventas confirmadas: <strong>S/ <span id="admin-ventas">0.00</span></strong></div>
+          <div>Pedidos registrados: <strong><span id="admin-total-pedidos">0</span></strong></div>
+        </div>
+
+        <h3>Agregar producto</h3>
+        <div class="form-producto">
+          <input id="prod-nombre" type="text" placeholder="Nombre del producto" />
+          <input id="prod-precio" type="number" step="0.10" placeholder="Precio (S/)" />
+          <input id="prod-stock" type="number" placeholder="Stock" />
+          <select id="prod-categoria">
+            <option value="Chapas">Chapas</option>
+            <option value="Candados">Candados</option>
+            <option value="Bisagras">Bisagras</option>
+            <option value="Seguridad">Seguridad</option>
+          </select>
+          <label class="check-ofertas">
+            <input id="prod-oferta" type="checkbox" />
+            En oferta
+          </label>
+          <button id="btn-agregar-producto" class="btn-primario" type="button">Guardar producto</button>
+        </div>
+
+        <h3>Inventario</h3>
+        <div id="admin-inventario"></div>
+
+        <h3>Pedidos de clientes</h3>
+        <div id="admin-pedidos"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const btnCatalogo = document.getElementById("btn-catalogo");
+      const btnAdmin = document.getElementById("btn-admin");
+      const btnSalir = document.getElementById("btn-salir-admin");
+      const btnEntrar = document.getElementById("btn-entrar-admin");
+      const errorAdmin = document.getElementById("error-admin");
+      const badgeAdmin = document.getElementById("badge-admin-activo");
+      const saludoAdmin = document.getElementById("saludo-admin");
+      const adminLogin = document.getElementById("admin-login");
+      const adminContenido = document.getElementById("admin-contenido");
+      const buscador = document.getElementById("buscador");
+      const soloOfertas = document.getElementById("solo-ofertas");
+      const btnVerOfertas = document.getElementById("btn-ver-todas-ofertas");
+
+      function sincronizarEstadoAdmin() {
+        const activo = !adminContenido.classList.contains("oculto");
+        badgeAdmin.classList.toggle("oculto", !activo);
+        saludoAdmin.classList.toggle("oculto", !activo);
+        btnSalir.classList.toggle("oculto", !activo);
+      }
+
+      if (btnCatalogo) {
+        btnCatalogo.addEventListener("click", () => {
+          ["panel-carrito", "panel-cuenta", "panel-admin"].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.classList.add("oculto");
+          });
+          document.getElementById("seccion-catalogo")?.scrollIntoView({ behavior: "smooth" });
         });
       }
-      return;
-    }
 
-    productos = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    renderCatalogo();
-    renderCarrito();
-    renderAdmin();
-  });
+      if (btnEntrar) {
+        btnEntrar.addEventListener("click", () => {
+          setTimeout(sincronizarEstadoAdmin, 80);
+        });
+      }
 
-  onSnapshot(collection(db, "pedidos"), (snap) => {
-    pedidos = snap.docs
-      .map((d) => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => (b.creadoEn || "").localeCompare(a.creadoEn || ""));
-    renderMisPedidos();
-    renderAdmin();
-  });
-}
+      if (btnAdmin) {
+        btnAdmin.addEventListener("click", () => {
+          setTimeout(sincronizarEstadoAdmin, 80);
+        });
+      }
 
-// Eventos de interfaz
-$("btn-carrito").addEventListener("click", () => mostrarSeccion("panel-carrito"));
-$("btn-cuenta").addEventListener("click", () => mostrarSeccion("panel-cuenta"));
-$("btn-admin").addEventListener("click", () => {
-  mostrarSeccion("panel-admin");
-  if (adminAutenticado) {
-    $("admin-login").classList.add("oculto");
-    $("admin-contenido").classList.remove("oculto");
-    renderAdmin();
-  }
-});
+      if (btnSalir) {
+        btnSalir.addEventListener("click", () => {
+          adminContenido.classList.add("oculto");
+          adminLogin.classList.remove("oculto");
+          if (errorAdmin) errorAdmin.textContent = "";
+          sincronizarEstadoAdmin();
+          window.location.reload();
+        });
+      }
 
-$("buscador").addEventListener("input", renderCatalogo);
-$("filtro-categoria").addEventListener("change", renderCatalogo);
-$("solo-ofertas").addEventListener("change", renderCatalogo);
-$("btn-confirmar-pedido").addEventListener("click", confirmarPedido);
-$("btn-guardar-cliente").addEventListener("click", guardarCliente);
-$("btn-entrar-admin").addEventListener("click", verificarClaveAdmin);
-$("btn-agregar-producto").addEventListener("click", agregarProductoAdmin);
+      document.querySelectorAll(".oferta-especial-card").forEach((card) => {
+        card.addEventListener("click", () => {
+          const termino = card.getAttribute("data-filtro") || "";
+          if (buscador) {
+            buscador.value = termino;
+            buscador.dispatchEvent(new Event("input"));
+          }
+          document.getElementById("seccion-catalogo")?.scrollIntoView({ behavior: "smooth" });
+        });
+      });
 
-renderCarrito();
-iniciarEscuchaFirestore();
+      if (btnVerOfertas && soloOfertas) {
+        btnVerOfertas.addEventListener("click", () => {
+          soloOfertas.checked = true;
+          soloOfertas.dispatchEvent(new Event("change"));
+          document.getElementById("seccion-catalogo")?.scrollIntoView({ behavior: "smooth" });
+        });
+      }
+    });
+  </script>
+</body>
+</html>
 
