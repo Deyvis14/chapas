@@ -1,15 +1,15 @@
 :root {
-  --bg-principal: #0b0e14;
-  --bg-panel: #131822;
-  --bg-card: #181f2c;
-  --borde: #263042;
-  --texto: #f3f6fb;
-  --texto-muted: #9aa7bd;
-  --acento: #f59e0b;
-  --acento-fuerte: #ea580c;
-  --oferta-bg: rgba(239, 68, 68, 0.16);
-  --oferta-borde: rgba(239, 68, 68, 0.45);
-  --oferta-texto: #f87171;
+  --bg-principal: #090c12;
+  --bg-panel: #121722;
+  --bg-card: #171e2c;
+  --borde: #263145;
+  --texto: #f4f7fb;
+  --texto-muted: #98a6bd;
+  --naranja: #f59e0b;
+  --naranja-oscuro: #ea580c;
+  --rojo-bg: rgba(239, 68, 68, 0.16);
+  --rojo-borde: rgba(239, 68, 68, 0.45);
+  --rojo-texto: #f87171;
 }
 
 * {
@@ -28,6 +28,7 @@ body {
   display: none !important;
 }
 
+/* Barra superior */
 .topbar {
   display: flex;
   flex-wrap: wrap;
@@ -35,11 +36,11 @@ body {
   align-items: center;
   gap: 14px;
   padding: 14px 24px;
-  background: #0e131c;
+  background: #0d121b;
   border-bottom: 1px solid var(--borde);
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 30;
 }
 
 .brand {
@@ -55,8 +56,9 @@ body {
   display: grid;
   place-items: center;
   font-size: 1.15rem;
-  background: linear-gradient(135deg, #f59e0b, #ea580c);
-  color: #111;
+  background: linear-gradient(135deg, var(--naranja), var(--naranja-oscuro));
+  color: #111318;
+  flex-shrink: 0;
 }
 
 .brand h1 {
@@ -78,30 +80,30 @@ body {
 }
 
 .nav-link {
-  background: #18202e;
+  background: #171f2e;
   color: var(--texto);
   border: 1px solid var(--borde);
   border-radius: 8px;
   padding: 8px 13px;
+  font-size: 0.88rem;
   cursor: pointer;
-  font-size: 0.9rem;
 }
 
 .nav-link.activo,
 .nav-link:hover {
-  border-color: var(--acento);
+  border-color: var(--naranja);
 }
 
 .btn-carrito,
 .btn-primario {
-  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  background: linear-gradient(135deg, var(--naranja), var(--naranja-oscuro));
   color: #111318;
   font-weight: 700;
   border: none;
   border-radius: 8px;
   padding: 8px 14px;
+  font-size: 0.88rem;
   cursor: pointer;
-  font-size: 0.9rem;
 }
 
 .badge-contador {
@@ -133,16 +135,18 @@ body {
   border: 1px solid var(--borde);
   border-radius: 8px;
   padding: 7px 11px;
+  font-size: 0.84rem;
   cursor: pointer;
-  font-size: 0.85rem;
 }
 
+/* Contenedor */
 .container {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 22px 20px 48px;
+  padding: 22px 20px 52px;
 }
 
+/* Banner principal */
 .hero-banner {
   display: flex;
   flex-wrap: wrap;
@@ -151,18 +155,18 @@ body {
   gap: 20px;
   padding: 24px;
   border-radius: 14px;
-  background: linear-gradient(120deg, rgba(245, 158, 11, 0.14), rgba(20, 26, 38, 0.95));
+  background: linear-gradient(120deg, rgba(245, 158, 11, 0.14), rgba(18, 24, 36, 0.96));
   border: 1px solid rgba(245, 158, 11, 0.28);
   margin-bottom: 22px;
 }
 
 .hero-kicker {
   display: inline-block;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 700;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.5px;
   color: #fbbf24;
-  background: rgba(245, 158, 11, 0.14);
+  background: rgba(245, 158, 11, 0.15);
   padding: 4px 10px;
   border-radius: 999px;
   margin-bottom: 8px;
@@ -186,11 +190,11 @@ body {
 }
 
 .highlight-card {
-  background: rgba(15, 20, 30, 0.85);
+  background: rgba(13, 18, 28, 0.88);
   border: 1px solid var(--borde);
   border-radius: 10px;
   padding: 12px 16px;
-  min-width: 175px;
+  min-width: 180px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -201,6 +205,7 @@ body {
   color: var(--texto-muted);
 }
 
+/* Secciones y tarjetas */
 .card-seccion,
 .card {
   background: var(--bg-panel);
@@ -212,11 +217,12 @@ body {
 
 .ofertas-especiales {
   border-color: rgba(239, 68, 68, 0.25);
-  background: linear-gradient(180deg, rgba(127, 29, 29, 0.14), var(--bg-panel) 45%);
+  background: linear-gradient(180deg, rgba(127, 29, 29, 0.16), var(--bg-panel) 45%);
 }
 
 .seccion-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-end;
   gap: 12px;
@@ -230,7 +236,7 @@ body {
 .kicker-rojo {
   font-size: 0.74rem;
   font-weight: 700;
-  color: var(--oferta-texto);
+  color: var(--rojo-texto);
   letter-spacing: 0.5px;
 }
 
@@ -241,6 +247,7 @@ body {
   font-weight: 600;
   cursor: pointer;
   font-size: 0.9rem;
+  padding: 0;
 }
 
 .grid-ofertas-especiales {
@@ -260,7 +267,7 @@ body {
 
 .oferta-especial-card:hover {
   transform: translateY(-2px);
-  border-color: var(--oferta-borde);
+  border-color: var(--rojo-borde);
 }
 
 .oferta-top {
@@ -271,19 +278,20 @@ body {
 }
 
 .oferta-cat {
-  font-size: 0.85rem;
+  font-size: 0.86rem;
   font-weight: 600;
   color: var(--texto-muted);
 }
 
 .descuento-pill {
-  background: var(--oferta-bg);
-  border: 1px solid var(--oferta-borde);
-  color: var(--oferta-texto);
+  background: var(--rojo-bg);
+  border: 1px solid var(--rojo-borde);
+  color: var(--rojo-texto);
   font-size: 0.72rem;
   font-weight: 700;
   padding: 3px 8px;
   border-radius: 999px;
+  white-space: nowrap;
 }
 
 .oferta-icono {
@@ -292,6 +300,7 @@ body {
   padding: 18px 0 6px;
 }
 
+/* Filtros y catálogo */
 .filtros {
   display: flex;
   flex-wrap: wrap;
@@ -304,7 +313,7 @@ body {
 .filtros select,
 .card input,
 .card select {
-  background: #0f141e;
+  background: #0d121c;
   color: var(--texto);
   border: 1px solid var(--borde);
   border-radius: 8px;
@@ -347,9 +356,9 @@ body {
   position: absolute;
   top: 12px;
   right: 12px;
-  background: var(--oferta-bg);
-  border: 1px solid var(--oferta-borde);
-  color: var(--oferta-texto);
+  background: var(--rojo-bg);
+  border: 1px solid var(--rojo-borde);
+  color: var(--rojo-texto);
   font-size: 0.72rem;
   font-weight: 700;
   padding: 3px 8px;
@@ -376,7 +385,7 @@ body {
 
 .producto-card button {
   margin-top: 6px;
-  background: var(--acento);
+  background: var(--naranja);
   color: #111318;
   border: none;
   border-radius: 8px;
@@ -423,6 +432,6 @@ body {
 }
 
 .error-texto {
-  color: var(--oferta-texto);
+  color: var(--rojo-texto);
   margin-top: 8px;
 }
